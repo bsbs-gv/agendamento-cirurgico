@@ -150,6 +150,7 @@ function validaAg(d, hoje){
     if(!um('p'+k,['Pagar no hospital','Médico já recebeu']))e['v'+k]='Escolha como será o pagamento.';
     else if(t('p'+k)==='Pagar no hospital'&&!/^\d{1,3}(\.\d{3})*,\d\d$/.test(t('v'+k)))e['v'+k]='Informe o valor (use 0,00 se não houver).';
   });
+  if(t('email')&&(t('email').length>100||!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(t('email'))))e.email='E-mail inválido. Confira ou deixe em branco.';
   return e;
 }
 function cpfOk(s){
@@ -188,9 +189,10 @@ $('form').innerHTML=
   esco('hemo','14. Hemocomponentes',SN).replace(err('hemo'),'<div class="extra" id="x-hemo" hidden><div id="hItens"></div><button class="btn" type="button" id="hMais">+ Adicionar outro hemocomponente</button></div>'+err('hemo'))+
   esco('alergia','15. Alergia, comorbidade ou necessidade especial',SN,['alergiaDesc','Descrever'])+'</section>'+
 '<section class="card" id="fin" hidden><h2>Acerto financeiro</h2><p class="muted" style="margin:4px 0 0">Somente para atendimento particular.</p>'+
-  din('Hosp','16. Parte hospitalar')+din('Med','17. Honorários médicos')+din('Anest','18. Honorários anestésicos')+'</section>';
+  din('Hosp','16. Parte hospitalar')+din('Med','17. Honorários médicos')+din('Anest','18. Honorários anestésicos')+'</section>'+
+'<section class="card"><h2>Confirmação por e-mail</h2><div class="q" data-c="email" data-op="1" style="margin-top:8px"><label class="lab" for="email">E-mail <span class="hint">(opcional)</span></label><input id="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" maxlength="100" placeholder="nome@exemplo.com" aria-describedby="email-d"><p class="muted" id="email-d" style="margin:6px 0 0">Preencha se quiser receber a confirmação do agendamento por e-mail. Ela é enviada pelo hospital depois que a cirurgia for agendada.</p>'+err('email')+'</div></section>';
 
-var TXT=['nome','mae','nasc','cpf','tel','convenio','proc','cirurgiao','cirTel','data','hora','opmeDesc','equipDesc','alergiaDesc','vHosp','vMed','vAnest'];
+var TXT=['email','nome','mae','nasc','cpf','tel','convenio','proc','cirurgiao','cirTel','data','hora','opmeDesc','equipDesc','alergiaDesc','vHosp','vMed','vAnest'];
 var RAD=['atend','classif','duracao','leito','opme','hemo','alergia','pHosp','pMed','pAnest'];
 // item 14: uma linha por hemocomponente
 var HI=[];
@@ -224,7 +226,7 @@ function atualiza(){
   $('x-atend').hidden=d.atend!=='Convênio'; $('fin').hidden=d.atend!=='Particular';
   ['opme','hemo','alergia'].forEach(function(k){$('x-'+k).hidden=d[k]!=='Sim'}); $('x-equip').hidden=d.equip.indexOf('Outro')<0;
   ['Hosp','Med','Anest'].forEach(function(k){$('x-v'+k).hidden=d['p'+k]!=='Pagar no hospital'});
-  var e=validaAg(d,hoje()), vis=[].filter.call(document.querySelectorAll('[data-c]'),function(q){return !($('fin').hidden&&$('fin').contains(q))}), f=0;
+  var e=validaAg(d,hoje()), vis=[].filter.call(document.querySelectorAll('[data-c]'),function(q){return !($('fin').hidden&&$('fin').contains(q))&&!(q.dataset.op&&!e[q.dataset.c]&&(q.classList.remove('bad'),1))}), f=0;
   vis.forEach(function(q){var k=q.dataset.c; if(e[k])f++; q.classList.toggle('bad',tentou&&!!e[k]); $('e-'+k).textContent=e[k]||''});
   $('prog').style.width=Math.round((vis.length-f)/vis.length*100)+'%';
   $('cont').innerHTML=f?'<b>'+(vis.length-f)+' de '+vis.length+'</b> preenchidos':'<b>Tudo pronto</b>';
