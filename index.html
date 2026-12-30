@@ -77,6 +77,12 @@ fieldset .opts{margin-top:0}.extra{margin-top:10px}.hint{font-size:13px;color:va
 .quem{display:flex;align-items:center;justify-content:space-between;gap:12px}.quem b{display:block}
 .link{border:0;background:none;color:var(--link);font-weight:700;min-height:44px;padding:0 8px;cursor:pointer}
 #entrar{max-width:460px}#entrar .btn{width:100%;margin-top:20px}
+.hl{display:grid;grid-template-columns:1fr 150px 160px;gap:10px;align-items:end;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.hc>span{display:block;font-size:14px;font-weight:600;margin-bottom:6px}.hl .rem{grid-column:1/-1;justify-self:end;color:var(--err)}
+.qt{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);min-height:50px}
+.qt button{width:50px;min-height:50px;border:0;background:var(--zone);color:var(--ink);cursor:pointer;touch-action:manipulation}.qt button:disabled{opacity:.35;cursor:default}
+.qt output{flex:1;text-align:center;font-weight:700;font-size:18px}
+@media(max-width:600px){.hl{grid-template-columns:1fr 1fr}.hl>.hc:first-child{grid-column:1/-1}}
 .previa{background:#0f2f50;color:#fff;font-size:13px;text-align:center;padding:7px 12px}
 </style>
 </head>
@@ -104,8 +110,11 @@ fieldset .opts{margin-top:0}.extra{margin-top:10px}.hint{font-size:13px;color:va
 <div class="barra" id="barra" hidden><div class="in"><div class="cont" id="cont"></div><button class="btn pri" id="enviar" type="button">Enviar pedido</button></div></div>
 
 <script>
-// Link /exec do Apps Script (conta tasy). Vazio = modo prévia (nada é enviado).
+// Link /exec do Apps Script. Vazio = modo prévia (nada é enviado).
 var API='https://script.google.com/macros/s/AKfycbzqILLIk6Uo5wkgr8byTUYT7T-xyGV7W6SOF7fyaw8NUcY1-G_exZT6pD_QkazJmk9a/exec';
+// Listas do item 14 (hemocomponentes). Para mudar, altere na página e no servidor.
+var HEMOC=['Concentrado de hemácias','Concentrado de hemácias leucorreduzido (filtrado)','Concentrado de hemácias irradiado','Concentrado de hemácias lavado','Concentrado de plaquetas','Plaquetas por aférese','Plasma fresco congelado','Crioprecipitado','Concentrado de granulócitos'];
+var SANGUE=['A+','A-','B+','B-','AB+','AB-','O+','O-','A confirmar'], HEMO_MAX=20;
 // Regras do formulário (iguais na página e no servidor). Devolve {campo: mensagem}
 function validaAg(d, hoje){
   var e={}, t=function(k){return String(d[k]==null?'':d[k]).trim()}, um=function(k,l){return l.indexOf(t(k))>=0};
@@ -126,10 +135,13 @@ function validaAg(d, hoje){
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(t('hora')))e.hora='Informe o horário.';
   if(!um('duracao',['Até 1 h','1 a 2 h','2 a 4 h','Mais de 4 h']))e.duracao='Escolha a duração estimada.';
   if(!um('leito',['Não precisa','Enfermaria','Apartamento','UTI']))e.leito='Escolha o leito.';
-  [['opme','Escreva o material e a quantidade.'],['hemo','Escreva o tipo e a quantidade.'],['alergia','Descreva a alergia, comorbidade ou necessidade.']].forEach(function(p){
+  [['opme','Escreva o material e a quantidade.'],['alergia','Descreva a alergia, comorbidade ou necessidade.']].forEach(function(p){
     if(!um(p[0],['Não','Sim']))e[p[0]]='Escolha Não ou Sim.';
     else if(t(p[0])==='Sim'&&!t(p[0]+'Desc'))e[p[0]]=p[1];
   });
+  var hi=Array.isArray(d.hemoItens)?d.hemoItens:[];
+  if(!um('hemo',['Não','Sim']))e.hemo='Escolha Não ou Sim.';
+  else if(t('hemo')==='Sim'&&(!hi.length||hi.length>20||hi.some(function(i){return !i||HEMOC.indexOf(i.c)<0||SANGUE.indexOf(i.t)<0||!(i.q>=1&&i.q<=HEMO_MAX&&i.q%1===0)})))e.hemo='Escolha o hemocomponente e o tipo sanguíneo em cada linha.';
   var q=Array.isArray(d.equip)?d.equip:[], L=['Não','Arco cirúrgico','Torre de vídeo','Microscópio','Outro'];
   if(!q.length||q.some(function(x){return L.indexOf(x)<0})||(q.indexOf('Não')>=0&&q.length>1))e.equip='Marque os equipamentos, ou "Não" se não precisar.';
   else if(q.indexOf('Outro')>=0&&!t('equipDesc'))e.equip='Escreva qual equipamento e a quantidade.';
@@ -171,17 +183,35 @@ $('form').innerHTML=
   esco('leito','11. Leito',['Não precisa','Enfermaria','Apartamento','UTI'])+
   esco('opme','12. OPME',SN,['opmeDesc','Material e quantidade'],'','Órteses, próteses e materiais especiais')+
   esco('equip','13. Equipamentos',['Não','Arco cirúrgico','Torre de vídeo','Microscópio','Outro'],['equipDesc','Qual e quantidade'],'checkbox','Pode marcar mais de um')+
-  esco('hemo','14. Hemocomponentes',SN,['hemoDesc','Tipo e quantidade'])+
+  esco('hemo','14. Hemocomponentes',SN).replace(err('hemo'),'<div class="extra" id="x-hemo" hidden><div id="hItens"></div><button class="btn" type="button" id="hMais">+ Adicionar outro hemocomponente</button></div>'+err('hemo'))+
   esco('alergia','15. Alergia, comorbidade ou necessidade especial',SN,['alergiaDesc','Descrever'])+'</section>'+
 '<section class="card" id="fin" hidden><h2>Acerto financeiro</h2><p class="muted" style="margin:4px 0 0">Somente para atendimento particular.</p>'+
   din('Hosp','16. Parte hospitalar')+din('Med','17. Honorários médicos')+din('Anest','18. Honorários anestésicos')+'</section>';
 
-var TXT=['nome','nasc','cpf','tel','convenio','proc','cirurgiao','cirTel','data','hora','opmeDesc','equipDesc','hemoDesc','alergiaDesc','vHosp','vMed','vAnest'];
+var TXT=['nome','nasc','cpf','tel','convenio','proc','cirurgiao','cirTel','data','hora','opmeDesc','equipDesc','alergiaDesc','vHosp','vMed','vAnest'];
 var RAD=['atend','classif','duracao','leito','opme','hemo','alergia','pHosp','pMed','pAnest'];
+// item 14: uma linha por hemocomponente
+var HI=[];
+function desHemo(){
+  var sel=function(k,n,lab,l,v){return '<label class="hc"><span>'+lab+'</span><select data-h="'+k+'" data-n="'+n+'"><option value="">Selecione…</option>'+l.map(function(o){return '<option'+(o===v?' selected':'')+'>'+o+'</option>'}).join('')+'</select></label>'};
+  $('hItens').innerHTML=HI.map(function(i,n){return '<div class="hl" role="group" aria-label="Hemocomponente '+(n+1)+'">'+sel('c',n,'Hemocomponente',HEMOC,i.c)+sel('t',n,'Tipo sanguíneo',SANGUE,i.t)+
+    '<div class="hc"><span>Quantidade (unidades)</span><div class="qt"><button type="button" data-q="-1" data-n="'+n+'" aria-label="Diminuir"'+(i.q<=1?' disabled':'')+'>▼</button><output aria-live="polite">'+i.q+'</output><button type="button" data-q="1" data-n="'+n+'" aria-label="Aumentar"'+(i.q>=HEMO_MAX?' disabled':'')+'>▲</button></div></div>'+
+    (HI.length>1?'<button class="link rem" type="button" data-rem="'+n+'">Remover</button>':'')+'</div>'}).join('');
+  $('hMais').hidden=HI.length>=20;
+}
+$('form').addEventListener('click',function(e){
+  var b=e.target.closest('button'); if(!b)return;
+  if(b.id==='hMais')HI.push({c:'',t:'',q:1});
+  else if(b.dataset.rem)HI.splice(+b.dataset.rem,1);
+  else if(b.dataset.q){var i=HI[+b.dataset.n];i.q=Math.min(HEMO_MAX,Math.max(1,i.q+ +b.dataset.q))}
+  else return;
+  var f=b.dataset.q?'[data-q="'+b.dataset.q+'"][data-n="'+b.dataset.n+'"]':'';
+  desHemo(); atualiza(); if(f){var nb=document.querySelector(f);if(nb&&!nb.disabled)nb.focus()}
+});
 var S=null, envioId='', tentou=false, enviando=false;
 function marc(n){return [].map.call(document.querySelectorAll('input[name="'+n+'"]:checked'),function(i){return i.value})}
-function ler(){var d={};TXT.forEach(function(k){d[k]=$(k).value});RAD.forEach(function(k){d[k]=marc(k)[0]||''});d.equip=marc('equip');return d}
-function por(d){TXT.forEach(function(k){$(k).value=d[k]||''});RAD.concat('equip').forEach(function(k){document.querySelectorAll('input[name="'+k+'"]').forEach(function(i){i.checked=[].concat(d[k]||[]).indexOf(i.value)>=0})})}
+function ler(){var d={};TXT.forEach(function(k){d[k]=$(k).value});RAD.forEach(function(k){d[k]=marc(k)[0]||''});d.equip=marc('equip');d.hemoItens=HI.map(function(i){return {c:i.c,t:i.t,q:i.q}});return d}
+function por(d){TXT.forEach(function(k){$(k).value=d[k]||''});RAD.concat('equip').forEach(function(k){document.querySelectorAll('input[name="'+k+'"]').forEach(function(i){i.checked=[].concat(d[k]||[]).indexOf(i.value)>=0})});HI=Array.isArray(d.hemoItens)?d.hemoItens:[];desHemo()}
 function hoje(){var a=new Date();return a.getFullYear()+'-'+('0'+(a.getMonth()+1)).slice(-2)+'-'+('0'+a.getDate()).slice(-2)}
 // sessão e rascunho ficam só nesta aba e somem ao fechar (dados de paciente)
 function gu(k,v){try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -208,6 +238,8 @@ function fDin(v){var d=v.replace(/\D/g,'').replace(/^0+(?=\d{3})/,'').slice(0,11
 var MASC={tel:fTel,cirTel:fTel,cpf:fCpf,vHosp:fDin,vMed:fDin,vAnest:fDin};
 $('form').addEventListener('input',function(e){
   var i=e.target; if(MASC[i.id])i.value=MASC[i.id](i.value);
+  if(i.dataset.h)HI[+i.dataset.n][i.dataset.h]=i.value;
+  if(i.name==='hemo'&&i.value==='Sim'&&!HI.length){HI=[{c:'',t:'',q:1}];desHemo()}
   if(i.name==='equip'&&i.checked)document.querySelectorAll('input[name=equip]').forEach(function(o){if(o!==i&&(i.value==='Não'||o.value==='Não'))o.checked=false});
   atualiza();
 });
