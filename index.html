@@ -83,6 +83,12 @@ fieldset .opts{margin-top:0}.extra{margin-top:10px}.hint{font-size:13px;color:va
 .qt button{width:50px;min-height:50px;border:0;background:var(--zone);color:var(--ink);cursor:pointer;touch-action:manipulation}.qt button:disabled{opacity:.35;cursor:default}
 .qt output{flex:1;text-align:center;font-weight:700;font-size:18px}
 @media(max-width:600px){.hl{grid-template-columns:1fr}}
+.abas{max-width:720px;margin:0 auto;display:flex;gap:4px;padding:0 10px}
+.aba{flex:1;border:0;background:none;padding:10px 6px 9px;font-weight:700;font-size:15px;color:#656263;border-bottom:3px solid transparent;cursor:pointer;min-height:46px}
+.aba[aria-current=page]{color:#0f2f50;border-bottom-color:var(--acc)}
+.item{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;background:var(--bg)}
+.item .t{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.item .t b{font-size:16px}.item p{margin:4px 0 0;overflow-wrap:anywhere}
+.vazio{text-align:center;color:var(--mut);padding:20px 8px}
 .previa{background:#0f2f50;color:#fff;font-size:13px;text-align:center;padding:7px 12px}
 </style>
 </head>
@@ -91,6 +97,7 @@ fieldset .opts{margin-top:0}.extra{margin-top:10px}.hint{font-size:13px;color:va
 <header class="top">
   <div class="in"><img class="lg" src="logo-hbs.png" alt="Hospital Bom Samaritano">
   <div class="tt"><h1>Agendamento cirúrgico</h1></div></div>
+  <nav class="abas" id="abas" aria-label="Seções" hidden><button class="aba" type="button" id="abaNovo">Novo agendamento</button><button class="aba" type="button" id="abaLista">Meus protocolos</button></nav>
   <div class="prog" id="progWrap" hidden><i id="prog"></i></div>
 </header>
 
@@ -105,6 +112,7 @@ fieldset .opts{margin-top:0}.extra{margin-top:10px}.hint{font-size:13px;color:va
 </main>
 
 <main id="form" hidden></main>
+<main id="lista" hidden><section class="card"><h2>Meus protocolos</h2><p class="muted" style="margin:4px 0 0">Pedidos enviados com o seu CRM, do mais novo ao mais antigo. A confirmação da cirurgia é feita pelo hospital.</p><div id="itens" aria-live="polite"></div></section></main>
 <main id="fim" hidden><section class="card envio" id="fimBox" tabindex="-1" aria-live="polite"></section></main>
 
 <div class="barra" id="barra" hidden><div class="in"><div class="cont" id="cont"></div><button class="btn pri" id="enviar" type="button">Enviar pedido</button></div></div>
@@ -233,8 +241,8 @@ function atualiza(){
   if(S)gu('cir_r',{d:d,id:envioId});
   return f;
 }
-function tela(t){['entrar','form','fim'].forEach(function(x){$(x).hidden=x!==t});$('barra').hidden=$('progWrap').hidden=t!=='form';window.scrollTo(0,0)}
-function novo(){tentou=false;envioId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);por({cirurgiao:S.nome,cirTel:fTel(S.tel)});tela('form');atualiza()}
+function tela(t){['entrar','form','lista','fim'].forEach(function(x){$(x).hidden=x!==t});$('abas').hidden=t==='entrar';$('abaNovo').setAttribute('aria-current',t==='form'?'page':'false');$('abaLista').setAttribute('aria-current',t==='lista'?'page':'false');$('barra').hidden=$('progWrap').hidden=t!=='form';window.scrollTo(0,0)}
+function novo(){tentou=false;enviado=false;envioId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);por({cirurgiao:S.nome,cirTel:fTel(S.tel)});tela('form');atualiza()}
 
 function fTel(v){var d=String(v||'').replace(/\D/g,'').slice(0,11);return d.length<3?d:'('+d.slice(0,2)+') '+(d.length<7?d.slice(2):d.slice(2,d.length-4)+'-'+d.slice(-4))}
 function fCpf(v){return v.replace(/\D/g,'').slice(0,11).replace(/(\d{3})(\d)/,'$1.$2').replace(/(\.\d{3})(\d)/,'$1.$2').replace(/(\.\d{3})(\d{1,2})$/,'$1-$2')}
@@ -256,6 +264,7 @@ function post(b){
 }
 function demo(b){return new Promise(function(ok,no){setTimeout(function(){
   if(b.acao==='entrar')b.crm.replace(/\D/g,'')==='12345'&&b.nasc==='10/05/1980'?ok({token:'demo',nome:'MÉDICO DE EXEMPLO',tel:'33999990000'}):no(new Error('CRM ou data de nascimento não confere.'));
+  else if(b.acao==='meus')ok({lista:[{p:'EXEMPLO-001',env:'30/12/2026 10:00',pac:'M. S. S.',proc:'Colecistectomia',cl:'Eletiva',dia:'20/01/2027',hora:'07:30'}]});
   else ok({protocolo:'EXEMPLO-001'});
 },500)})}
 
@@ -274,7 +283,22 @@ function abre(){
   var r=le('cir_r'); if(r&&r.crm&&r.crm!==S.crm)r=null;
   if(r&&r.id){envioId=r.id;por(r.d);tela('form');atualiza()}else novo();
 }
-function sai(msg){S=null;gu('cir_s',null);if(!msg){gu('cir_r',null);por({})}$('crm').value='';$('mEntrar').textContent=msg||'';tela('entrar')}
+var enviado=false;
+$('abaNovo').addEventListener('click',function(){if(!$('form').hidden||enviando)return;enviado?novo():tela('form')});
+$('abaLista').addEventListener('click',function(){if(!enviando)meus()});
+function meus(){
+  tela('lista'); $('itens').innerHTML='<p class="vazio">Carregando…</p>'; var quem=S;
+  post({acao:'meus',token:S.token}).then(function(j){
+    if(S!==quem)return;
+    $('itens').innerHTML=j.lista.length?j.lista.map(function(i){return '<div class="item"><div class="t"><b>'+esc(i.p)+'</b><span class="muted">Enviado em '+esc(i.env)+'</span></div><p>'+esc(i.proc)+'</p><p class="muted">Paciente: '+esc(i.pac)+' · '+esc(i.cl)+'<br>Data pretendida: '+esc(i.dia)+' às '+esc(i.hora)+'</p></div>'}).join(''):'<p class="vazio">Você ainda não enviou nenhum pedido.</p>';
+  }).catch(function(x){
+    if(S!==quem)return;
+    if(x.message==='SESSAO')expirou();
+    else{$('itens').innerHTML='<p class="msg">'+esc(x.message)+'</p><button class="btn" type="button" id="denovo">Tentar de novo</button>';$('denovo').onclick=meus}
+  });
+}
+function expirou(){var r=le('cir_r');if(r){r.crm=S.crm;gu('cir_r',r)}sai('Sua sessão expirou. Entre de novo: o que você preencheu foi mantido.')}
+function sai(msg){$('itens').innerHTML='';enviado=false;S=null;gu('cir_s',null);if(!msg){gu('cir_r',null);por({})}$('crm').value='';$('mEntrar').textContent=msg||'';tela('entrar')}
 $('sair').addEventListener('click',function(){sai()});
 
 $('enviar').addEventListener('click',function(){
@@ -282,11 +306,11 @@ $('enviar').addEventListener('click',function(){
   if(atualiza()){var p=document.querySelector('.bad');p.scrollIntoView({behavior:'smooth',block:'center'});var i=p.querySelector('input,textarea');if(i)i.focus({preventScroll:true});return}
   var b=this; enviando=true;b.disabled=true;b.textContent='Enviando…';
   post({acao:'agendar',token:S.token,envio:envioId,dados:ler()}).then(function(j){
-    gu('cir_r',null); por({});
-    $('fimBox').innerHTML='<div class="big">✓</div><h2>Pedido enviado</h2><p>Protocolo <b>'+esc(j.protocolo)+'</b></p><p class="muted">Anote o protocolo para falar com o hospital sobre este pedido.</p><button class="btn pri" type="button" id="outro">Fazer outro agendamento</button> <button class="btn" type="button" id="sair2">Sair</button>';
-    $('outro').onclick=novo;$('sair2').onclick=function(){sai()};tela('fim');$('fimBox').focus();
+    gu('cir_r',null); por({}); enviado=true;
+    $('fimBox').innerHTML='<div class="big">✓</div><h2>Pedido enviado</h2><p>Protocolo <b>'+esc(j.protocolo)+'</b></p><p class="muted">Anote o protocolo para falar com o hospital sobre este pedido.</p><button class="btn pri" type="button" id="outro">Fazer outro agendamento</button> <button class="btn" type="button" id="ver">Ver meus protocolos</button> <button class="btn" type="button" id="sair2">Sair</button>';
+    $('outro').onclick=novo;$('ver').onclick=meus;$('sair2').onclick=function(){sai()};tela('fim');$('fimBox').focus();
   }).catch(function(x){
-    if(x.message==='SESSAO'){var r=le('cir_r');if(r){r.crm=S.crm;gu('cir_r',r)}sai('Sua sessão expirou. Entre de novo: o que você preencheu foi mantido.')}
+    if(x.message==='SESSAO')expirou();
     else{$('cont').innerHTML='<span class="req" role="alert">'+esc(x.message)+'</span>'}
   }).then(function(){enviando=false;b.disabled=false;b.textContent='Enviar pedido'});
 });
